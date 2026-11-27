@@ -44,7 +44,7 @@ mkdir -p "$tmp/GLLFW"
 cp -- "$headers"/GLFW/*.h "$tmp/GLLFW/"; mv "$tmp/GLLFW" "$tmp/GLFW"
 
 common=(-std=c11 -O2 -Wall -Wextra -Werror -fPIC -I "$tmp"
-        -Wl,--no-undefined -Wl,-z,max-page-size=16384 -Wl,-soname,libwmcl_glfw.so)
+        -Wl,--no-undefined -Wl,-z,max-page-size=16384 -Wl,-soname,libwmcl_glfw.so -llog)
 if [[ -n "$ndk" ]]; then
     host_tag=$([[ $(uname -s) == Linux ]] && echo linux-x86_64 || echo darwin-x86_64)
     cc="$ndk/toolchains/llvm/prebuilt/$host_tag/bin/aarch64-linux-android26-clang"
