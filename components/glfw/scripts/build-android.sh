@@ -47,7 +47,12 @@ common=(-std=c11 -O2 -Wall -Wextra -Werror -fPIC -I "$tmp"
         -Wl,--no-undefined -Wl,-z,max-page-size=16384 -Wl,-soname,libwmcl_glfw.so -llog)
 if [[ -n "$ndk" ]]; then
     host_tag=$([[ $(uname -s) == Linux ]] && echo linux-x86_64 || echo darwin-x86_64)
-    cc="$ndk/toolchains/llvm/prebuilt/$host_tag/bin/aarch64-linux-android26-clang"
+    case "${ARCH:-arm64}" in
+        arm64)  target_triple="aarch64-linux-android26" ;;
+        x86_64) target_triple="x86_64-linux-android26" ;;
+        *) echo "unsupported ARCH: ${ARCH}" >&2; exit 2 ;;
+    esac
+    cc="$ndk/toolchains/llvm/prebuilt/$host_tag/bin/${target_triple}-clang"
     [[ -x "$cc" ]] || { echo "NDK compiler not found: $cc" >&2; exit 2; }
     "$cc" "${common[@]}" -shared "$source_c" -o "$tmp/libwmcl_glfw.so"
 elif [[ -n "$sysroot" && -n "$bionic" ]]; then
