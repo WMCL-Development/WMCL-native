@@ -37,6 +37,13 @@
         "arm64": "artifacts/arm64-v8a/libSimpleFPEWrapper.so",
         "x86_64": "artifacts/x86_64/libSimpleFPEWrapper.so"
       }
+    },
+    "mobileglues": {
+      "source": "third_party/MobileGlues",
+      "artifacts": {
+        "arm64": "artifacts/arm64-v8a/libGL.so",
+        "x86_64": "artifacts/x86_64/libGL.so"
+      }
     }
   }
 }
