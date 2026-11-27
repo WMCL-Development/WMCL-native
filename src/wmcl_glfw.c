@@ -2,6 +2,12 @@
 #define _POSIX_C_SOURCE 200809L
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
+#ifdef __ANDROID__
+#include <android/log.h>
+#define WMCL_LOGI(...) __android_log_print(ANDROID_LOG_INFO, "WMCL.SHIM", __VA_ARGS__)
+#else
+#define WMCL_LOGI(...) ((void)0)
+#endif
 #include <stdbool.h>
 #include <stdatomic.h>
 #include <stdint.h>
@@ -11,7 +17,8 @@
 #include "wmcl_glfw.h"
 
 typedef struct {
-    int width, height, focused, cursor_mode, mouse_down;
+    int width, height, focused, focus_sent, cursor_mode, mouse_down;
+    GLFWwindow *callback_window;
     double cursor_x, cursor_y;
     void *user;
     GLFWwindowposfun position;
@@ -33,7 +40,7 @@ typedef struct {
     GLFWwindowcontentscalefun scale;
 } Window;
 
-typedef struct { int width, height, action; double x, y; } Event;
+typedef struct { int width, height, action; double x, y, dx, dy; int key, scancode, mods; unsigned int codepoint; } Event;
 #define EVENT_CAPACITY 64
 static Event events[EVENT_CAPACITY];
 static atomic_uint read_pos, write_pos;
@@ -85,6 +92,7 @@ int wmcl_glfw_attach(const WmclGlfwHost *value)
     host = *value;
     monitor = (GLFWmonitor *)&monitor_id;
     video_mode = (GLFWvidmode){ value->width, value->height, 8, 8, 8, 60 };
+    WMCL_LOGI("attach video=%dx%d", value->width, value->height);
     atomic_store(&read_pos, 0);
     atomic_store(&write_pos, 0);
     atomic_store(&close_requested, false);
@@ -106,10 +114,58 @@ static int enqueue(Event value)
     return 1;
 }
 
+#define WMCL_EVENT_CURSOR 3
+#define WMCL_EVENT_SCROLL 4
+
 int wmcl_glfw_post_touch(double x, double y, int action)
 {
     if (action != GLFW_RELEASE && action != GLFW_PRESS && action != GLFW_REPEAT) return 0;
     return enqueue((Event){ .x=x, .y=y, .action=action });
+}
+
+int wmcl_glfw_post_cursor(double x, double y)
+{
+    return enqueue((Event){ .x=x, .y=y, .action=WMCL_EVENT_CURSOR });
+}
+
+int wmcl_glfw_post_mouse_button(double x, double y, int button, int action)
+{
+    if (!window_exists) return 0;
+    GLFWwindow *w = (GLFWwindow *)&window;
+    if (window.cursor_mode != GLFW_CURSOR_DISABLED) {
+        window.cursor_x = x;
+        window.cursor_y = y;
+    }
+    if (window.cursor) window.cursor(w, window.cursor_x, window.cursor_y);
+    if (button == GLFW_MOUSE_BUTTON_LEFT) window.mouse_down = action;
+    if (window.mouse) window.mouse(w, button, action, 0);
+    return 1;
+}
+
+int wmcl_glfw_post_scroll(double x, double y)
+{
+    return enqueue((Event){ .x=x, .y=y, .action=WMCL_EVENT_SCROLL });
+}
+
+#define WMCL_EVENT_POINTER 5
+
+int wmcl_glfw_post_pointer(double x, double y, double dx, double dy)
+{
+    return enqueue((Event){ .x=x, .y=y, .dx=dx, .dy=dy, .action=WMCL_EVENT_POINTER });
+}
+
+#define WMCL_EVENT_KEY 6
+#define WMCL_EVENT_CHAR 7
+
+int wmcl_glfw_post_key(int key, int scancode, int action, int mods)
+{
+    return enqueue((Event){ .key=key, .scancode=scancode, .action=action, .mods=mods,
+                            .width=WMCL_EVENT_KEY });
+}
+
+int wmcl_glfw_post_char(unsigned int codepoint)
+{
+    return enqueue((Event){ .codepoint=codepoint, .width=WMCL_EVENT_CHAR });
 }
 
 int wmcl_glfw_post_resize(int width, int height)
@@ -187,7 +243,20 @@ GLFWwindow *glfwCreateWindow(int w, int h, const char *title, GLFWmonitor *displ
         fail(GLFW_PLATFORM_ERROR, "WMCL supports one Android surface and no shared contexts"); return NULL;
     }
     window = (Window){ .width=video_mode.width, .height=video_mode.height, .focused=GLFW_TRUE, .cursor_mode=GLFW_CURSOR_NORMAL };
+    WMCL_LOGI("create_window requested=%dx%d actual=%dx%d ptr=%p", w, h, window.width, window.height, (void*)&window);
     window_exists = true;
+    // Desktop GLFW makes the new context current on the calling thread. MC 1.16
+    // calls OpenGL through libGL directly and never goes through glfwGetProcAddress.
+    if (!host.make_current(1)) {
+        window_exists = false;
+        fail(GLFW_PLATFORM_ERROR, "WMCL EGL context bind failed");
+        return NULL;
+    }
+    current = true;
+    // Minecraft creates the window with its requested 854x480 size, then never
+    // queries the real surface size. Queue the actual size so its Window fields
+    // (and therefore mouse coordinates) are updated once callbacks are installed.
+    enqueue((Event){ .width=video_mode.width, .height=video_mode.height });
     return (GLFWwindow *)&window;
 }
 void glfwDestroyWindow(GLFWwindow *w)
@@ -199,17 +268,29 @@ void glfwDestroyWindow(GLFWwindow *w)
 }
 void glfwMakeContextCurrent(GLFWwindow *w)
 {
-    if (!initialized || (w && !valid(w))) { fail(GLFW_NO_WINDOW_CONTEXT, "No WMCL EGL window"); return; }
-    if (!host.make_current(w != NULL)) { fail(GLFW_PLATFORM_ERROR, "WMCL EGL context bind failed"); return; }
-    current = w != NULL;
+    // Android owns one surface/render thread. Unbinding from another thread
+    // (Minecraft 1.16 does this during teardown/setup) would break presentation.
+    if (!initialized) { fail(GLFW_NO_WINDOW_CONTEXT, "No WMCL EGL window"); return; }
+    if (!w) return;
+    if (!valid(w)) { fail(GLFW_NO_WINDOW_CONTEXT, "No WMCL EGL window"); return; }
+    if (!host.make_current(1)) { fail(GLFW_PLATFORM_ERROR, "WMCL EGL context bind failed"); return; }
+    current = true;
 }
 GLFWwindow *glfwGetCurrentContext(void) { return current ? (GLFWwindow *)&window : NULL; }
 void glfwSwapBuffers(GLFWwindow *w)
 {
+    WMCL_LOGI("glfwSwapBuffers w=%p current=%d", (void *)w, current);
     if (!valid(w) || !current || !host.swap_buffers()) fail(GLFW_PLATFORM_ERROR, "WMCL EGL swap failed");
 }
 void glfwSwapInterval(int interval) { if (current && host.swap_interval) host.swap_interval(interval); }
-GLFWglproc glfwGetProcAddress(const char *name) { return current && name ? host.get_proc_address(name) : NULL; }
+GLFWglproc glfwGetProcAddress(const char *name)
+{
+    if (!current || !name) return NULL;
+    // LWJGL 3.2.x may first touch GL on Minecraft's render thread without calling
+    // glfwMakeContextCurrent. Bind the surface to that thread while resolving GL.
+    host.make_current(1);
+    return host.get_proc_address(name);
+}
 void glfwGetFramebufferSize(GLFWwindow *w, int *x, int *y)
 {
     if (x) *x=valid(w) ? window.width : 0;
@@ -226,6 +307,31 @@ void glfwSetWindowMonitor(GLFWwindow *w, GLFWmonitor *m, int x, int y, int width
 int glfwWindowShouldClose(GLFWwindow *w) { return !valid(w) || atomic_load(&close_requested); }
 void glfwSetWindowShouldClose(GLFWwindow *w, int value) { if (valid(w)) atomic_store(&close_requested, value != 0); }
 void glfwSetWindowTitle(GLFWwindow *w, const char *text) { (void)w; (void)text; }
+const char *glfwGetWindowTitle(GLFWwindow *w) { (void)w; return "Minecraft"; }
+
+/* GLFW 3.4.3 IME additions. The shim does not drive an IME yet, but Java must be
+ * able to resolve every symbol in GLFW$Functions at class initialization. */
+void *glfwSetPreeditCallback(GLFWwindow *w, void *callback) { (void)w; (void)callback; return NULL; }
+void *glfwSetPreeditCandidateCallback(GLFWwindow *w, void *callback) { (void)w; (void)callback; return NULL; }
+void *glfwSetIMEStatusCallback(GLFWwindow *w, void *callback) { (void)w; (void)callback; return NULL; }
+void glfwGetPreeditCursorRectangle(GLFWwindow *w, int *x, int *y, int *width, int *height)
+{
+    (void)w;
+    if (x) *x = 0;
+    if (y) *y = 0;
+    if (width) *width = 0;
+    if (height) *height = 0;
+}
+void glfwSetPreeditCursorRectangle(GLFWwindow *w, int x, int y, int width, int height)
+{
+    (void)w; (void)x; (void)y; (void)width; (void)height;
+}
+const char *glfwGetPreeditCandidate(GLFWwindow *w, int index)
+{
+    (void)w; (void)index;
+    return "";
+}
+void glfwResetPreeditText(GLFWwindow *w) { (void)w; }
 void glfwSetWindowIcon(GLFWwindow *w, int n, const GLFWimage *icons) { (void)w; (void)n; (void)icons; }
 void glfwSetWindowSizeLimits(GLFWwindow *w, int a, int b, int c, int d) { (void)w; (void)a; (void)b; (void)c; (void)d; }
 
@@ -237,6 +343,8 @@ uint64_t glfwGetTimerFrequency(void) { return UINT64_C(1000000000); }
 #define WINDOW_CALLBACK(Function, Type, Slot) \
     Type glfwSet##Function##Callback(GLFWwindow *w, Type next) { \
         if (!valid(w)) return NULL; \
+        WMCL_LOGI("set " #Function " callback w=%p next=%p", (void*)w, (void*)next); \
+        if (w) window.callback_window = w; \
         Type old=window.Slot; window.Slot=next; return old; \
     }
 WINDOW_CALLBACK(WindowPos, GLFWwindowposfun, position)
@@ -260,12 +368,26 @@ WINDOW_CALLBACK(WindowContentScale, GLFWwindowcontentscalefun, scale)
 void glfwPollEvents(void)
 {
     GLFWwindow *w = (GLFWwindow *)&window;
+    if (window_exists && !window.focus_sent && window.focus) {
+        window.focus_sent = 1;
+        window.focused = GLFW_TRUE;
+        WMCL_LOGI("send initial focus");
+        window.focus(w, GLFW_TRUE);
+    }
     unsigned head=atomic_load_explicit(&read_pos, memory_order_relaxed);
     unsigned tail=atomic_load_explicit(&write_pos, memory_order_acquire);
     while (head != tail) {
         Event ev=events[head++ % EVENT_CAPACITY];
         atomic_store_explicit(&read_pos, head, memory_order_release);
         if (!window_exists) continue;
+        if (ev.width == WMCL_EVENT_KEY) {
+            if (window.key) window.key(w, ev.key, ev.scancode, ev.action, ev.mods);
+            continue;
+        }
+        if (ev.width == WMCL_EVENT_CHAR) {
+            if (window.character) window.character(w, ev.codepoint);
+            continue;
+        }
         if (ev.width) {
             video_mode.width=window.width=ev.width;
             video_mode.height=window.height=ev.height;
@@ -273,11 +395,38 @@ void glfwPollEvents(void)
             if (window.framebuffer) window.framebuffer(w, ev.width, ev.height);
             continue;
         }
-        window.cursor_x=ev.x; window.cursor_y=ev.y;
-        if (window.cursor) window.cursor(w, ev.x, ev.y);
+        if (ev.action == WMCL_EVENT_CURSOR) {
+            window.cursor_x=ev.x; window.cursor_y=ev.y;
+            if (window.cursor) window.cursor(w, ev.x, ev.y);
+            continue;
+        }
+        if (ev.action == WMCL_EVENT_SCROLL) {
+            if (window.scroll) window.scroll(w, ev.x, ev.y);
+            continue;
+        }
+        if (ev.action == WMCL_EVENT_POINTER) {
+            if (window.cursor_mode == GLFW_CURSOR_DISABLED) {
+                window.cursor_x += ev.dx;
+                window.cursor_y += ev.dy;
+            } else {
+                window.cursor_x = ev.x;
+                window.cursor_y = ev.y;
+            }
+            if (window.cursor) window.cursor(w, window.cursor_x, window.cursor_y);
+            continue;
+        }
+        // In captured mode the absolute touch position is meaningless: the cursor is
+        // advanced only by WMCL_EVENT_POINTER deltas (the drag stream). Re-anchoring it
+        // to the finger position on touch up would produce one large look jump.
+        if (window.cursor_mode != GLFW_CURSOR_DISABLED) {
+            window.cursor_x=ev.x;
+            window.cursor_y=ev.y;
+        }
+        GLFWwindow *callback_window = window.callback_window ? window.callback_window : w;
+        if (window.cursor) window.cursor(callback_window, window.cursor_x, window.cursor_y);
         if (ev.action != GLFW_REPEAT && window.mouse_down != ev.action) {
             window.mouse_down=ev.action;
-            if (window.mouse) window.mouse(w, GLFW_MOUSE_BUTTON_LEFT, ev.action, 0);
+            if (window.mouse) window.mouse(callback_window, GLFW_MOUSE_BUTTON_LEFT, ev.action, 0);
         }
     }
 }
@@ -306,6 +455,7 @@ int glfwGetKeyScancode(int key) { return key; }
 int glfwRawMouseMotionSupported(void) { return GLFW_FALSE; }
 void glfwSetInputMode(GLFWwindow *w, int key, int value) { if (valid(w) && key == GLFW_CURSOR) window.cursor_mode=value; }
 int glfwGetInputMode(GLFWwindow *w, int key) { return valid(w) && key == GLFW_CURSOR ? window.cursor_mode : 0; }
+int wmcl_glfw_get_cursor_mode(void) { return window.cursor_mode; }
 void glfwSetClipboardString(GLFWwindow *w, const char *value)
 {
     (void)w;
@@ -348,7 +498,7 @@ int glfwGetWindowAttrib(GLFWwindow *w, int attr)
     if(!valid(w)) return 0;
     switch(attr) {
     case GLFW_FOCUSED: return window.focused;
-    case GLFW_VISIBLE: case GLFW_RESIZABLE: return GLFW_TRUE;
+    case GLFW_VISIBLE: case GLFW_HOVERED: case GLFW_RESIZABLE: return GLFW_TRUE;
     case GLFW_CLIENT_API: return GLFW_OPENGL_ES_API;
     case GLFW_CONTEXT_CREATION_API: return GLFW_EGL_CONTEXT_API;
     default: return 0;
@@ -364,6 +514,15 @@ void glfwShowWindow(GLFWwindow *w) { (void)w; }
 void glfwHideWindow(GLFWwindow *w) { (void)w; }
 void glfwFocusWindow(GLFWwindow *w) { (void)w; }
 void glfwRequestWindowAttention(GLFWwindow *w) { (void)w; }
+
+void wmcl_glfw_resume(void)
+{
+    if (!window_exists) return;
+    GLFWwindow *w = (GLFWwindow *)&window;
+    window.focused = GLFW_TRUE;
+    if (window.focus) window.focus(w, GLFW_TRUE);
+    if (window.refresh) window.refresh(w);
+}
 GLFWcursor *glfwCreateCursor(const GLFWimage *image, int x, int y)
 { (void)image; (void)x; (void)y; unavailable(); return NULL; }
 GLFWcursor *glfwCreateStandardCursor(int shape) { (void)shape; unavailable(); return NULL; }

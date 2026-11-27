@@ -30,7 +30,7 @@ while (( $# )); do
     shift 2
 done
 [[ -n "$out" && -n "$headers" ]] || usage
-repo=$(cd -- "$(dirname -- "$0")/.." repo=$(cd -- "$(dirname -- "$0")/.." && pwd -P)repo=$(cd -- "$(dirname -- "$0")/.." && pwd -P) pwd -P)
+repo=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
 source_c="$repo/src/wmcl_glfw.c"
 header="$headers/GLFW/glfw3.h"
 [[ -f "$source_c" && -f "$header" ]] || { echo "missing source or GLFW headers" >&2; exit 2; }
