@@ -1,0 +1,53 @@
+name: Native artifacts
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            abi: arm64-v8a
+          - arch: x86_64
+            abi: x86_64
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build
+      - name: Build GLFW shim
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          headers=$RUNNER_TEMP/glfw-3.4
+          mkdir -p "$headers/GLFW"
+          curl -fsSL https://raw.githubusercontent.com/glfw/glfw/3.4/include/GLFW/glfw3.h -o "$headers/GLFW/glfw3.h"
+          bash components/glfw/scripts/build-android.sh --out "dist/$ARCH" --ndk "$ANDROID_NDK_LATEST_HOME" --glfw-headers "$headers"
+      - name: Build SDL3
+        env:
+          ARCH: ${{ matrix.arch }}
+          ABI: ${{ matrix.abi }}
+        run: |
+          cmake -S third_party/SDL -B "build/sdl-$ARCH" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-21 \
+            -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
+          cmake --build "build/sdl-$ARCH" --target SDL3-shared -j2
+      - name: Upload native artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.arch }}
+          path: |
+            dist/${{ matrix.arch }}/libwmcl_glfw.so
+            build/sdl-${{ matrix.arch }}/libSDL3.so
+          if-no-files-found: error
