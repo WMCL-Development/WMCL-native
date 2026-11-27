@@ -16,7 +16,7 @@ jobs:
           - arch: x86_64
             abi: x86_64
     runs-on: ubuntu-22.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,6 +43,38 @@ jobs:
             -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-21 \
             -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
           cmake --build "build/sdl-$ARCH" --target SDL3-shared -j2
+      - name: Build OpenAL
+        env:
+          ARCH: ${{ matrix.arch }}
+          ABI: ${{ matrix.abi }}
+        run: |
+          cmake -S third_party/OpenAL -B "build/openal-$ARCH" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-21 \
+            -DLIBTYPE=SHARED -DALSOFT_EXAMPLES=OFF -DALSOFT_TESTS=OFF -DALSOFT_UTILS=OFF
+          cmake --build "build/openal-$ARCH" --target OpenAL -j2
+          find "build/openal-$ARCH" -name libopenal.so -exec cp {} "dist/$ARCH/" \;
+      - name: Build SPIRV-Cross
+        env:
+          ARCH: ${{ matrix.arch }}
+          ABI: ${{ matrix.abi }}
+        run: |
+          cmake -S third_party/SPIRV-Cross -B "build/spirv-$ARCH" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-21 \
+            -DSPIRV_CROSS_SHARED=ON -DSPIRV_CROSS_STATIC=OFF -DSPIRV_CROSS_CLI=OFF -DSPIRV_CROSS_ENABLE_TESTS=OFF
+          cmake --build "build/spirv-$ARCH" --target spirv-cross-c-shared -j2
+          find "build/spirv-$ARCH" -name libspirv-cross-c-shared.so -exec cp {} "dist/$ARCH/libspirv-cross.so" \;
+      - name: Build SimpleFPEWrapper
+        env:
+          ARCH: ${{ matrix.arch }}
+          ABI: ${{ matrix.abi }}
+        run: |
+          cmake -S third_party/SimpleFPEWrapper -B "build/sfpew-$ARCH" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-21 -DSFPEW_LTO=OFF
+          cmake --build "build/sfpew-$ARCH" --target SimpleFPEWrapper -j2
+          find "build/sfpew-$ARCH" -name libSimpleFPEWrapper.so -exec cp {} "dist/$ARCH/" \;
       - name: Upload native artifact
         uses: actions/upload-artifact@v4
         with:
@@ -50,4 +82,7 @@ jobs:
           path: |
             dist/${{ matrix.arch }}/libwmcl_glfw.so
             build/sdl-${{ matrix.arch }}/libSDL3.so
+            dist/${{ matrix.arch }}/libopenal.so
+            dist/${{ matrix.arch }}/libspirv-cross.so
+            dist/${{ matrix.arch }}/libSimpleFPEWrapper.so
           if-no-files-found: error
