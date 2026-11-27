@@ -1,0 +1,24 @@
+[submodule "lwjglx"]
+	path = third_party/lwjglx
+	url = https://github.com/WMCL-Development/lwjglx.git
+[submodule "lwjgl3"]
+	path = third_party/lwjgl3
+	url = https://github.com/WMCL-Development/lwjgl3.git
+[submodule "SDL"]
+	path = third_party/SDL
+	url = https://github.com/WMCL-Development/SDL.git
+[submodule "SimpleFPEWrapper"]
+	path = third_party/SimpleFPEWrapper
+	url = https://github.com/WMCL-Development/SimpleFPEWrapper.git
+[submodule "SPIRV-Cross"]
+	path = third_party/SPIRV-Cross
+	url = https://github.com/WMCL-Development/SPIRV-Cross.git
+[submodule "MobileGlues"]
+	path = third_party/MobileGlues
+	url = https://github.com/WMCL-Development/MobileGlues.git
+[submodule "OpenAL"]
+	path = third_party/OpenAL
+	url = https://github.com/WMCL-Development/OpenAL.git
+[submodule "MobileGlues-Build"]
+	path = third_party/MobileGlues-Build
+	url = https://github.com/WMCL-Development/MobileGlues-Build.git
