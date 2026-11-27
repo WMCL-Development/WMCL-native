@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "components": {
+    "glfw": {
+      "path": "components/glfw",
+      "artifact": "artifacts/arm64-v8a/libwmcl_glfw.so",
+      "abi": "wmcl_glfw_*"
+    },
+    "sdl": {
+      "source": "third_party/SDL",
+      "commit": "63125ac3ca7f43d9909da7f56d4ce33346ebc496",
+      "artifact": "artifacts/arm64-v8a/libSDL3.so"
+    },
+    "mobileglues": {
+      "source": "third_party/MobileGlues",
+      "commit": "97558a69157b033b890958b1e49258c5b51a80c6",
+      "artifact": "artifacts/arm64-v8a/libGL.so"
+    },
+    "spirv-cross": {
+      "source": "third_party/SPIRV-Cross",
+      "commit": "bd75c2351b263e599f9834618278a3ad099ae690",
+      "artifact": "artifacts/arm64-v8a/libspirv-cross.so"
+    },
+    "openal": {
+      "source": "third_party/OpenAL",
+      "commit": "dc83d99c95a42c960150ddeee06c124134b52208",
+      "artifact": "artifacts/arm64-v8a/libopenal.so"
+    },
+    "simple-fpe-wrapper": {
+      "source": "third_party/SimpleFPEWrapper",
+      "commit": "e78ea3398a73b372715235aa09d9912aca2f966e",
+      "artifact": "artifacts/arm64-v8a/libSimpleFPEWrapper.so"
+    }
+  }
+}

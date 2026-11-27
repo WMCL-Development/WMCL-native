@@ -4,10 +4,11 @@ Shared Android native runtime for WMCL-derived launchers.
 
 ## Layout
 
-- src/, include/, dist/ - libwmcl_glfw.so single-window GLFW ABI
-- artifacts/arm64-v8a/ - pinned prebuilt Android arm64 libraries
-- third_party/ - source repositories pinned as git submodules
-- scripts/ - build scripts for the GLFW shim
+- components/glfw/ - WMCL single-window GLFW ABI (source, build script, artifact)
+- include/ - public headers
+- third_party/ - pinned upstream source submodules
+- artifacts/arm64-v8a/ - shared prebuilt Android arm64 libraries
+- manifest.json - component and artifact versions
 
 ## Pinned sources
 
