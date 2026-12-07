@@ -80,6 +80,17 @@ jobs:
             -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-21 -DSFPEW_LTO=OFF
           cmake --build "build/sfpew-$ARCH" --target SimpleFPEWrapper -j2
           find "build/sfpew-$ARCH" -name libSimpleFPEWrapper.so -exec cp {} "dist/$ARCH/" \;
+      - name: Build MobileGlues
+        env:
+          ARCH: ${{ matrix.arch }}
+          ABI: ${{ matrix.abi }}
+        run: |
+          cmake -S third_party/MobileGlues/MobileGlues-cpp -B "build/mobileglues-$ARCH" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-21 \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build "build/mobileglues-$ARCH" --target mobileglues -j2
+          find "build/mobileglues-$ARCH" -name libmobileglues.so -exec cp {} "dist/$ARCH/libGL.so" \;
       - name: Upload native artifact
         uses: actions/upload-artifact@v4
         with:
@@ -91,4 +102,5 @@ jobs:
             dist/${{ matrix.arch }}/libopenal.so
             dist/${{ matrix.arch }}/libspirv-cross.so
             dist/${{ matrix.arch }}/libSimpleFPEWrapper.so
+            dist/${{ matrix.arch }}/libGL.so
           if-no-files-found: error
