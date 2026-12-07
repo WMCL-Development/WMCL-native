@@ -11,7 +11,7 @@
     },
     "sdl": {
       "source": "third_party/SDL",
-      "commit": "c93cd308f",
+      "commit": "10614f765",
       "artifacts": {
         "arm64": "artifacts/arm64-v8a/libSDL3.so",
         "x86_64": "artifacts/x86_64/libSDL3.so"
