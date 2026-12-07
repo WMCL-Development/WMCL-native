@@ -33,6 +33,11 @@ jobs:
           mkdir -p "$headers/GLFW"
           curl -fsSL https://raw.githubusercontent.com/glfw/glfw/3.4/include/GLFW/glfw3.h -o "$headers/GLFW/glfw3.h"
           bash components/glfw/scripts/build-android.sh --out "dist/$ARCH" --ndk "$ANDROID_NDK_LATEST_HOME" --glfw-headers "$headers"
+      - name: Build AWT X11 stub
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          bash components/xawt/scripts/build-android.sh --out "dist/$ARCH" --ndk "$ANDROID_NDK_LATEST_HOME"
       - name: Build SDL3
         env:
           ARCH: ${{ matrix.arch }}
@@ -81,6 +86,7 @@ jobs:
           name: native-${{ matrix.arch }}
           path: |
             dist/${{ matrix.arch }}/libwmcl_glfw.so
+            dist/${{ matrix.arch }}/libawt_xawt.so
             build/sdl-${{ matrix.arch }}/libSDL3.so
             dist/${{ matrix.arch }}/libopenal.so
             dist/${{ matrix.arch }}/libspirv-cross.so

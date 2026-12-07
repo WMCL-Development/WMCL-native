@@ -44,6 +44,13 @@
         "arm64": "artifacts/arm64-v8a/libGL.so",
         "x86_64": "artifacts/x86_64/libGL.so"
       }
+    },
+    "xawt": {
+      "path": "components/xawt",
+      "artifacts": {
+        "arm64": "artifacts/arm64-v8a/libawt_xawt.so",
+        "x86_64": "artifacts/x86_64/libawt_xawt.so"
+      }
     }
   }
 }
