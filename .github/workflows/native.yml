@@ -46,7 +46,7 @@ jobs:
           cmake -S third_party/SDL -B "build/sdl-$ARCH" -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-21 \
-            -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
+            -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
           cmake --build "build/sdl-$ARCH" --target SDL3-shared -j2
       - name: Build OpenAL
         env:
@@ -56,7 +56,7 @@ jobs:
           cmake -S third_party/OpenAL -B "build/openal-$ARCH" -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-21 \
-            -DLIBTYPE=SHARED -DALSOFT_EXAMPLES=OFF -DALSOFT_TESTS=OFF -DALSOFT_UTILS=OFF -DALSOFT_ENABLE_MODULES=OFF
+            -DCMAKE_BUILD_TYPE=Release -DLIBTYPE=SHARED -DALSOFT_EXAMPLES=OFF -DALSOFT_TESTS=OFF -DALSOFT_UTILS=OFF -DALSOFT_ENABLE_MODULES=OFF
           cmake --build "build/openal-$ARCH" --target OpenAL -j2
           find "build/openal-$ARCH" -name libopenal.so -exec cp {} "dist/$ARCH/" \;
       - name: Build SPIRV-Cross
@@ -67,7 +67,7 @@ jobs:
           cmake -S third_party/SPIRV-Cross -B "build/spirv-$ARCH" -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-21 \
-            -DSPIRV_CROSS_SHARED=ON -DSPIRV_CROSS_STATIC=OFF -DSPIRV_CROSS_CLI=OFF -DSPIRV_CROSS_ENABLE_TESTS=OFF
+            -DCMAKE_BUILD_TYPE=Release -DSPIRV_CROSS_SHARED=ON -DSPIRV_CROSS_STATIC=OFF -DSPIRV_CROSS_CLI=OFF -DSPIRV_CROSS_ENABLE_TESTS=OFF
           cmake --build "build/spirv-$ARCH" --target spirv-cross-c-shared -j2
           find "build/spirv-$ARCH" -name libspirv-cross-c-shared.so -exec cp {} "dist/$ARCH/libspirv-cross.so" \;
       - name: Build SimpleFPEWrapper
@@ -77,7 +77,7 @@ jobs:
         run: |
           cmake -S third_party/SimpleFPEWrapper -B "build/sfpew-$ARCH" -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-21 -DSFPEW_LTO=OFF
+            -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-21 -DSFPEW_LTO=OFF -DCMAKE_BUILD_TYPE=Release
           cmake --build "build/sfpew-$ARCH" --target SimpleFPEWrapper -j2
           find "build/sfpew-$ARCH" -name libSimpleFPEWrapper.so -exec cp {} "dist/$ARCH/" \;
       - name: Build MobileGlues
@@ -91,6 +91,17 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release
           cmake --build "build/mobileglues-$ARCH" --target mobileglues -j2
           find "build/mobileglues-$ARCH" -name libmobileglues.so -exec cp {} "dist/$ARCH/libGL.so" \;
+      - name: Strip binaries
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          # Release .so files must not ship DWARF/symtab: unstripped SimpleFPEWrapper was 80+ MB, now ~7 MB.
+          strip_bin="$(ls "$ANDROID_NDK_LATEST_HOME"/toolchains/llvm/prebuilt/*/bin/llvm-strip | head -n1)"
+          cp "build/sdl-$ARCH/libSDL3.so" "dist/$ARCH/libSDL3.so"
+          for f in dist/$ARCH/*.so; do
+            "$strip_bin" --strip-unneeded "$f"
+            ls -l "$f"
+          done
       - name: Upload native artifact
         uses: actions/upload-artifact@v4
         with:
@@ -98,7 +109,7 @@ jobs:
           path: |
             dist/${{ matrix.arch }}/libwmcl_glfw.so
             dist/${{ matrix.arch }}/libawt_xawt.so
-            build/sdl-${{ matrix.arch }}/libSDL3.so
+            dist/${{ matrix.arch }}/libSDL3.so
             dist/${{ matrix.arch }}/libopenal.so
             dist/${{ matrix.arch }}/libspirv-cross.so
             dist/${{ matrix.arch }}/libSimpleFPEWrapper.so
