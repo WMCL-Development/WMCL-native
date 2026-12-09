@@ -51,6 +51,17 @@
         "arm64": "artifacts/arm64-v8a/libawt_xawt.so",
         "x86_64": "artifacts/x86_64/libawt_xawt.so"
       }
+    },
+    "easytier": {
+      "source": "third_party/easytier (WMCL-Development/EasyTier)",
+      "artifacts": {
+        "arm64": "artifacts/arm64-v8a/libeasytier_ffi.so",
+        "x86_64": "artifacts/x86_64/libeasytier_ffi.so"
+      },
+      "cli": {
+        "arm64": "artifacts/arm64-v8a/libeasytier-cli.so",
+        "x86_64": "artifacts/x86_64/libeasytier-cli.so"
+      }
     }
   }
 }

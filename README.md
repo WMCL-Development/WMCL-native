@@ -8,6 +8,8 @@ Shared Android native runtime for WMCL-derived launchers.
 - include/ - public headers
 - third_party/ - pinned upstream source submodules
 - artifacts/arm64-v8a/ - shared prebuilt Android arm64 libraries
+- artifacts/*/libeasytier_ffi.so - EasyTier FFI (含 set_port_forward 导出)
+- artifacts/*/libeasytier-cli.so - EasyTier CLI（仅旧版启动器兜底用，可不下发）
 - manifest.json - component and artifact versions
 
 ## Pinned sources
@@ -22,6 +24,7 @@ Shared Android native runtime for WMCL-derived launchers.
 | LWJGL 3 | WMCL-Development/lwjgl3 |
 | LWJGLX | WMCL-Development/lwjglx |
 | SimpleFPEWrapper | WMCL-Development/SimpleFPEWrapper |
+| EasyTier | WMCL-Development/EasyTier |
 
 ## Consumption
 
